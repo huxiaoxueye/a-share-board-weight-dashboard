@@ -79,9 +79,11 @@ docker compose -f deploy/docker-compose.yml up -d --build
 ```
 server/          后端：适配器、计分、调度、存储、API
 web/             前端：Vue 3 + Vite + Tailwind
+standalone/      独立版单文件页面（模板 + 抓取/构建脚本，成品本地构建）
 tests/           单元测试
+verify/          页面验证脚本（puppeteer-core，需自行 npm install）
 deploy/          nginx / systemd / docker
-data/            快照与每日归档（运行时生成）
+data/            快照与每日归档（运行时生成，不入库）
 ```
 
 ## 说明
