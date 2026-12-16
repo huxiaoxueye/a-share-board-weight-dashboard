@@ -1,0 +1,14 @@
+services:
+  board:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: board-dashboard:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - TZ=Asia/Shanghai
+      - PORT=3000
+    volumes:
+      - ../data:/app/data

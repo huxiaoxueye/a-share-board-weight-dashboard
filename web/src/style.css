@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0B1220;
+  --color-card: #121A2B;
+  --color-card2: #172136;
+  --color-line: #1E2A40;
+  --color-line2: #2A3855;
+  --color-ink: #E6EDF7;
+  --color-muted: #8A97AD;
+  --color-dim: #5C6A82;
+  --color-up: #F0443A;
+  --color-down: #1FBF75;
+  --color-gold: #F5B83D;
+  --color-blue: #4C8DFF;
+  --color-cyan: #3CC8E0;
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: 'Microsoft YaHei', 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+/* 细滚动条，避免在深色背景上突兀 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: #2A3855;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 表格列之间留出横向间距，默认不折行 */
+table th,
+table td {
+  padding-inline: 0.5rem;
+  white-space: nowrap;
+}
+/* 需要折行的长文本列（如「所在板块」） */
+.wrap-cell {
+  white-space: normal;
+}
+
+/* 状态栏标签 */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 13px;
+  background: var(--color-card2);
+  border: 1px solid var(--color-line2);
+  font-size: 12px;
+  color: var(--color-muted);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.chip b {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.chip-live {
+  border-color: rgba(31, 191, 117, 0.5);
+  color: #7fe3b4;
+}
+.chip-warn {
+  border-color: rgba(245, 184, 61, 0.55);
+  color: var(--color-gold);
+}
+
+/* TOP10 卡片左侧色条 */
+.tcard {
+  position: relative;
+  overflow: hidden;
+}
+.tcard::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--color-line2);
+}
+.tcard.top3::before {
+  background: var(--color-gold);
+}
+.tcard.top1 {
+  border-color: rgba(245, 184, 61, 0.55);
+  background: linear-gradient(180deg, #1b2233, #121a2b);
+}

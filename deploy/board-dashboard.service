@@ -1,0 +1,20 @@
+[Unit]
+Description=A股板块权重看板
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/opt/board-dashboard
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=TZ=Asia/Shanghai
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+RestartSec=5
+StandardOutput=append:/var/log/board-dashboard.log
+StandardError=append:/var/log/board-dashboard.log
+
+[Install]
+WantedBy=multi-user.target

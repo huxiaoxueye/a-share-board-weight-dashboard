@@ -1,0 +1,9 @@
+{
+  "name": "A股板块权重看板",
+  "short_name": "板块权重",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B1220",
+  "theme_color": "#0B1220",
+  "orientation": "portrait"
+}
