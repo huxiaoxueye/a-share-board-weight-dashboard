@@ -37,12 +37,6 @@ for (const t of [
   }));
   console.log(t.name, JSON.stringify(info), errors.length ? 'ERRORS: ' + errors.join(' | ') : '');
   if (t.name === 'desktop') {
-    // 单独验证 <script> 取数通道（手机端主要依赖它）
-    const viaScript = await page.evaluate(async () => {
-      const m = await fetchQtByScript(['bkqt02020003', 'sz000564']);
-      return [...m.entries()].map(([k, v]) => `${k}: ${v[1]} ${v[8] ?? v[32] ?? ''}`);
-    });
-    console.log('script 通道:', viaScript.join(' | '));
     await page.screenshot({ path: path.join(outDir, 'standalone-desktop.png'), fullPage: true });
   } else {
     await page.screenshot({ path: path.join(outDir, 'standalone-mobile.png') });

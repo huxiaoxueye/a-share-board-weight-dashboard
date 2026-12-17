@@ -1,30 +1,20 @@
-// 一轮采集：板块排行 → 各板块成分股 → 计分。任何一步失败则整轮失败，
-// 保证榜单口径一致（不允许部分板块用旧数据、部分用新数据）。
+// 一轮采集：由数据源适配器取「板块涨幅前 N + 各板块成分股涨幅前 10」，再计分。
+// 任何一步失败则整轮失败，保证榜单口径一致（不允许部分板块用旧数据、部分用新数据）。
 
 import { CONFIG } from './config.js';
-import { fetchBoards, fetchBoardStocks, mapBoard } from './adapters/tencent.js';
+import { getAdapter } from './adapters/index.js';
 import { buildRanking } from './scorer.js';
 import { bjParts } from './time.js';
 
 export async function collectRound(config = CONFIG) {
   const started = Date.now();
-  const { total, raw } = await fetchBoards(config);
-  const boards = raw.map((b, i) => mapBoard(b, i + 1));
-
-  const results = await Promise.allSettled(boards.map((b) => fetchBoardStocks(b.code, config)));
-  const failed = results
-    .map((r, i) => (r.status === 'rejected' ? `${boards[i].name}：${r.reason?.message}` : null))
-    .filter(Boolean);
-  if (failed.length) throw new Error(`成分股抓取失败 → ${failed.join('；')}`);
+  const adapter = getAdapter(config);
+  const { total, boards } = await adapter.collect(config);
 
   const dropped = [];
-  results.forEach((r, i) => {
-    const { stocks, total: stockCount, dropped: d } = r.value;
-    boards[i].stocks = stocks;
-    boards[i].stockCount = stockCount;
-    boards[i].dropped = d;
-    for (const item of d) dropped.push({ ...item, board: boards[i].name });
-  });
+  for (const b of boards) {
+    for (const item of b.dropped ?? []) dropped.push({ ...item, board: b.name });
+  }
 
   const ranking = buildRanking(boards, config.board.scores);
   const parts = bjParts();

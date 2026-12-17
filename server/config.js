@@ -9,12 +9,25 @@ export const CONFIG = {
   dataDir: process.env.DATA_DIR || path.join(__dirname, '..', 'data'),
   webDist: path.join(__dirname, '..', 'web', 'dist'),
 
-  source: { name: 'tencent', label: '腾讯财经 · 概念板块' },
+  // provider：hithink（同花顺金融数据，默认）或 tencent（腾讯财经，保留为备选）
+  source: { provider: 'hithink', name: 'hithink', label: '同花顺 · 概念板块' },
+
+  // 同花顺金融数据服务（https://github.com/Hithink-Tech-Org/Financial-API）
+  // 需要 API Key：环境变量 HITHINK_FINANCE_API_KEY，或用户级凭据文件
+  //   Windows  %APPDATA%\hithink-finance\credentials.env
+  //   macOS    ~/Library/Application Support/hithink-finance/credentials.env
+  //   Linux    ${XDG_CONFIG_HOME:-~/.config}/hithink-finance/credentials.env
+  hithink: {
+    baseUrl: process.env.HITHINK_BASE_URL || 'https://fuyao.aicubes.cn',
+    indexBatch: 100,         // 板块（指数）快照单次批量代码数
+    stockBatch: 100,         // 个股快照单次批量代码数
+    listFile: process.env.BOARD_LIST_FILE || path.join(__dirname, '..', 'standalone', 'board-data.json'),
+  },
 
   board: {
-    type: 'gn',              // gn=概念板块 hy=行业一级 hy2=行业二级
+    type: 'gn',              // 同花顺概念板块（腾讯版：gn=概念 hy=行业一级 hy2=行业二级）
     topN: 10,                // 取涨幅前 N 个板块
-    fetchStocks: 20,         // 每个板块抓取只数，剔除 ST/停牌后取前 topStocks
+    fetchStocks: 20,         // 腾讯版：每个板块抓取只数，剔除 ST/停牌后取前 topStocks
     topStocks: 10,
     // 板块分：第 1 名 2.0，逐名递减 0.1，第 10 名 1.1
     scores: [2.0, 1.9, 1.8, 1.7, 1.6, 1.5, 1.4, 1.3, 1.2, 1.1],
@@ -23,7 +36,7 @@ export const CONFIG = {
 
   filter: {
     excludeST: true,         // 剔除 ST / *ST
-    excludeSuspended: true,  // 剔除停牌（state 非空或成交量为 0）
+    excludeSuspended: true,  // 剔除停牌（同花顺：无有效报价；腾讯：state 非空或成交量为 0）
   },
 
   schedule: {
@@ -33,8 +46,9 @@ export const CONFIG = {
   },
 
   http: {
-    timeoutMs: 5000,
+    timeoutMs: 8000,
     retries: 3,
     backoffMs: [500, 1500, 4000],
+    rateLimitWaits: [3000, 9000, 27000],   // 同花顺 4001 限流的退避等待
   },
 };

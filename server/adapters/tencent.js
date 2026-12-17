@@ -122,6 +122,26 @@ export async function fetchBoardStocks(boardCode, config = CONFIG) {
   return { stocks, total: num(json?.data?.total, raw.length), dropped };
 }
 
+/** 取涨幅前 N 个板块及各自成分股，返回统一 Board 列表 */
+export async function collect(config = CONFIG) {
+  const { total, raw } = await fetchBoards(config);
+  const boards = raw.map((b, i) => mapBoard(b, i + 1));
+
+  const results = await Promise.allSettled(boards.map((b) => fetchBoardStocks(b.code, config)));
+  const failed = results
+    .map((r, i) => (r.status === 'rejected' ? `${boards[i].name}：${r.reason?.message}` : null))
+    .filter(Boolean);
+  if (failed.length) throw new Error(`成分股抓取失败 → ${failed.join('；')}`);
+
+  results.forEach((r, i) => {
+    const { stocks, total: stockCount, dropped } = r.value;
+    boards[i].stocks = stocks;
+    boards[i].stockCount = stockCount;
+    boards[i].dropped = dropped;
+  });
+  return { total, boards };
+}
+
 /** 上证指数快照的日期与时间，用于交易日兜底校验 */
 export async function fetchIndexStamp() {
   const text = await fetchWithRetry('https://qt.gtimg.cn/q=sh000001', { as: 'text' });

@@ -1,6 +1,20 @@
 # A股板块权重看板
 
-腾讯财经概念板块涨幅前 10 板块 × 各板块涨幅前 10 只个股，按权重得分排序的实时看板。
+同花顺概念板块涨幅前 10 板块 × 各板块涨幅前 10 只个股，按权重得分排序的实时看板。
+
+## 数据源
+
+同花顺金融数据服务（[Hithink-Tech-Org/Financial-API](https://github.com/Hithink-Tech-Org/Financial-API)），REST 接口 `https://fuyao.aicubes.cn`。
+
+需要 API Key（在 <https://fuyao.aicubes.cn/admin/> 用同花顺 APP 扫码登录后签发），二选一：
+
+- 环境变量 `HITHINK_FINANCE_API_KEY`（优先）
+- 用户级凭据文件，内容一行 `HITHINK_FINANCE_API_KEY=<Key>`：
+  - Windows：`%APPDATA%\hithink-finance\credentials.env`
+  - macOS：`~/Library/Application Support/hithink-finance/credentials.env`
+  - Linux：`${XDG_CONFIG_HOME:-~/.config}/hithink-finance/credentials.env`
+
+Key 只在服务端读取，不要写进代码、仓库或前端页面。
 
 ## 规则
 
@@ -10,6 +24,7 @@
 - 权重得分 = 次数得分 + 板块得分
 - 并列排序：权重得分 → 出现板块数 → 最靠前板块名次 → 个股涨幅 → 代码
 - 股票池：剔除 ST / \*ST 与停牌；板块成分不足 10 只时如实显示
+- 板块口径：同花顺概念板块（`886xxx.TI`），与腾讯、申万、新浪的概念划分不是同一套
 
 ## 更新节奏
 
@@ -27,9 +42,10 @@
 npm install
 npm --prefix web install
 npm --prefix web run build
-npm test          # 单元测试
-npm run once      # 单轮采集，打印结果
-npm start         # 启动服务 http://localhost:3000
+node standalone/gen-data.mjs   # 生成板块与成分股名单（需 API Key，约 1 分钟）
+npm test                       # 单元测试
+npm run once                   # 单轮采集，打印结果
+npm start                      # 启动服务 http://localhost:3000
 ```
 
 开发时前端可单独运行：`npm --prefix web run dev`（5173 端口，已代理 /api 到 3000）。
@@ -43,13 +59,17 @@ npm start         # 启动服务 http://localhost:3000
 
 集中在 `server/config.js`：
 
-- `board.type`：板块口径，`gn` 概念 / `hy` 行业一级 / `hy2` 行业二级
+- `source.provider`：数据源适配器，默认 `hithink`（同花顺）；`tencent`（腾讯财经，需旧版名单文件）仅作备选保留
+- `hithink`：接口地址、快照批量大小（默认每批 100 个代码）、板块名单文件 `standalone/board-data.json`（可用环境变量 `BOARD_LIST_FILE` 覆盖）
 - `board.scores`：板块分表
 - `board.blacklist`：板块名称黑名单，如 `['昨日首板']`
 - `filter.excludeST` / `filter.excludeSuspended`：筛选开关
 - `schedule`：各时段起止与更新间隔
+- `http.rateLimitWaits`：同花顺 4001 限流时的退避等待
 
 交易日历在 `server/calendar.json`，每年更新一次。2027 年数据依据国务院放假安排推导，交易所公告后需核对。
+
+每轮刷新只发「板块快照 + 个股快照」两类批量请求（板块约 9 次、个股按前 10 板块成分股数量 1–3 次），不会触发单接口高频调用。
 
 ## 部署
 
@@ -61,6 +81,7 @@ sudo cp -r . /opt/board-dashboard
 cd /opt/board-dashboard
 npm ci --omit=dev
 npm --prefix web ci && npm --prefix web run build
+node standalone/gen-data.mjs          # 需 API Key；也可本机生成后拷贝 board-data.json
 sudo cp deploy/board-dashboard.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now board-dashboard
 sudo cp deploy/nginx.conf /etc/nginx/conf.d/board-dashboard.conf
@@ -70,14 +91,17 @@ sudo nginx -t && sudo systemctl reload nginx
 ### Docker
 
 ```bash
-npm --prefix web run build     # 先产出 web/dist
+npm --prefix web run build             # 先产出 web/dist
+export HITHINK_FINANCE_API_KEY=...     # 或挂载凭据目录
 docker compose -f deploy/docker-compose.yml up -d --build
 ```
+
+镜像需要 `standalone/board-data.json`（构建镜像前先生成好）。
 
 ## 目录
 
 ```
-server/          后端：适配器、计分、调度、存储、API
+server/          后端：适配器（hithink / tencent）、计分、调度、存储、API
 web/             前端：Vue 3 + Vite + Tailwind
 standalone/      独立版单文件页面（模板 + 抓取/构建脚本，成品本地构建）
 tests/           单元测试
@@ -88,4 +112,4 @@ data/            快照与每日归档（运行时生成，不入库）
 
 ## 说明
 
-数据源为腾讯财经公开接口，非官方接口，无 SLA；数据为 Level-1 快照，可能有秒级延迟。数据仅供参考，不构成投资建议。
+数据来自同花顺金融数据服务，按接口授权与频率限制使用；数据为快照行情，可能有秒级延迟。数据仅供参考，不构成投资建议。

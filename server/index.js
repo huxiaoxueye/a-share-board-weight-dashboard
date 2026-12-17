@@ -13,7 +13,7 @@ import {
   PM_END,
 } from './scheduler.js';
 import { collectRound } from './collector.js';
-import { fetchIndexStamp } from './adapters/tencent.js';
+import { getAdapter } from './adapters/index.js';
 import { saveSnapshot, loadSnapshot, archiveSnapshot } from './store.js';
 
 const log = (...args) => console.log(new Date().toISOString(), ...args);
@@ -26,6 +26,7 @@ const state = {
   rounds: 0,
   archived: new Set(),
   lastSkip: null,
+  openDate: null, // 已确认今日开市的日期（YYYY-MM-DD）
 };
 
 async function runRound() {
@@ -66,10 +67,13 @@ async function loop() {
 
     if (sess.shouldFetch) {
       let skip = false;
-      if (sess.session === 'TRADING') {
-        // 交易日兜底校验：交易时段指数快照日期不是今天，说明日历缺失或临时休市
-        const stamp = await fetchIndexStamp().catch(() => null);
-        if (stamp && stamp.date !== parts.date) {
+      if (sess.session === 'TRADING' && state.openDate !== parts.date) {
+        // 交易日兜底校验：交易时段指数快照日期不是今天，说明日历缺失或临时休市。
+        // 确认今日开市后当天不再重复查，避免每轮多占一次请求额度。
+        const stamp = await getAdapter().fetchIndexStamp().catch(() => null);
+        if (stamp?.date === parts.date) {
+          state.openDate = parts.date;
+        } else if (stamp) {
           skip = true;
           state.lastSkip = `指数快照日期为 ${stamp.date}，判定今日非交易日`;
           log(`跳过采集：${state.lastSkip}`);

@@ -10,5 +10,7 @@ services:
     environment:
       - TZ=Asia/Shanghai
       - PORT=3000
+      # 同花顺 API Key：启动前 export HITHINK_FINANCE_API_KEY=...，不写入仓库
+      - HITHINK_FINANCE_API_KEY=${HITHINK_FINANCE_API_KEY:?请先设置 HITHINK_FINANCE_API_KEY}
     volumes:
       - ../data:/app/data

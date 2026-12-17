@@ -52,8 +52,7 @@ const board = computed(() => props.boards[current.value] ?? null);
             <th class="py-1.5 text-right">名称</th>
             <th class="py-1.5 text-right">现价</th>
             <th class="py-1.5 text-right">涨跌幅</th>
-            <th class="hidden py-1.5 text-right sm:table-cell">换手率</th>
-            <th class="hidden py-1.5 text-right sm:table-cell">流通市值(亿)</th>
+            <th class="hidden py-1.5 text-right sm:table-cell">成交额(亿)</th>
           </tr>
         </thead>
         <tbody>
@@ -69,11 +68,10 @@ const board = computed(() => props.boards[current.value] ?? null);
             <td class="num py-2 text-right" :class="dirClass(s.zdf)">
               {{ arrow(s.zdf) }} {{ pct(s.zdf) }}
             </td>
-            <td class="num hidden py-2 text-right sm:table-cell">{{ fmt(s.hsl) }}%</td>
-            <td class="num hidden py-2 text-right sm:table-cell">{{ fmt(s.ltsz) }}</td>
+            <td class="num hidden py-2 text-right sm:table-cell">{{ fmt((s.turnover ?? 0) / 1e8) }}</td>
           </tr>
           <tr v-if="!board.stocks.length">
-            <td colspan="7" class="py-6 text-center text-xs text-muted">该板块暂无成分股数据</td>
+            <td colspan="6" class="py-6 text-center text-xs text-muted">该板块暂无成分股数据</td>
           </tr>
         </tbody>
       </table>

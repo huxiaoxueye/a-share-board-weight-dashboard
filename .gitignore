@@ -9,3 +9,4 @@ Thumbs.db
 # 生成物：由 standalone/gen-data.mjs 与 standalone/build.mjs 生成
 standalone/board-data.json
 standalone/A股板块权重看板.html
+standalone/*.bak.*

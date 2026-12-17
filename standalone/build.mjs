@@ -30,10 +30,12 @@ const boards = raw.boards.map((b) => ({
 }));
 
 const payload = {
+  source: raw.source || 'hithink',
   generatedAt: raw.generatedAt,
   boardCount: boards.length,
   stockCount: stocks.length,
   stocks,
+  names: stocks.map((c) => raw.stockNames?.[c] ?? ''),
   boards,
 };
 

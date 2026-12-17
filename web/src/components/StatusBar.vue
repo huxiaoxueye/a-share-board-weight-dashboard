@@ -33,7 +33,7 @@ const sessionClass = computed(() => {
         <span class="chip">交易日 <b class="num">{{ data?.tradeDate ?? '--' }}</b></span>
         <span class="chip">数据时间 <b class="num">{{ clock(data?.updatedAt) }}</b></span>
         <span class="chip">下次更新 <b class="num">{{ countdown }}</b></span>
-        <span class="chip">源 <b>{{ data?.source?.label ?? '腾讯财经' }}</b></span>
+        <span class="chip">源 <b>{{ data?.source?.label ?? '同花顺' }}</b></span>
         <button
           class="h-[26px] shrink-0 rounded-full border border-line2 px-3 text-xs text-ink hover:border-blue disabled:opacity-50"
           :disabled="refreshing || cooldown > 0"
