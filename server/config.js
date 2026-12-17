@@ -19,8 +19,8 @@ export const CONFIG = {
   //   Linux    ${XDG_CONFIG_HOME:-~/.config}/hithink-finance/credentials.env
   hithink: {
     baseUrl: process.env.HITHINK_BASE_URL || 'https://fuyao.aicubes.cn',
-    indexBatch: 100,         // 板块（指数）快照单次批量代码数
-    stockBatch: 100,         // 个股快照单次批量代码数
+    indexBatch: 400,         // 板块（指数）快照单次批量代码数（实测 390 个一次取完可用）
+    stockBatch: 300,         // 个股快照单次批量代码数（实测 600 个一次也可用，留出余量）
     listFile: process.env.BOARD_LIST_FILE || path.join(__dirname, '..', 'standalone', 'board-data.json'),
   },
 

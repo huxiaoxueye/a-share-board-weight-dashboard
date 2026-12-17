@@ -108,7 +108,8 @@ async function fetchConstituents(boardCode) {
   const data = await getData('/api/a-share-index/constituents/ths-stock-list', { thscode: boardCode });
   return (data.item ?? [])
     .map((it) => ({ code: String(it.thscode ?? '').trim().toUpperCase(), name: String(it.name ?? '') }))
-    .filter((s) => s.code);
+    // 只保留沪深京 A 股：部分概念成分混有新三板代码（如 834683.NQ），A 股快照接口遇到会整批报 1002
+    .filter((s) => /^\d{6}\.(SH|SZ|BJ)$/.test(s.code));
 }
 
 async function main() {

@@ -195,10 +195,15 @@ export function loadBoardList({ refresh = false } = {}) {
     throw new Error(`读取板块名单失败（${file}）：${err.message}。请先运行 node standalone/gen-data.mjs 生成`);
   }
   const names = raw.stockNames ?? {};
+  // 只保留沪深京 A 股代码：同花顺部分概念成分混有新三板（.NQ 等），A 股快照接口遇到会整批报 1002
+  const isAShare = (code) => /^\d{6}\.(SH|SZ|BJ)$/.test(code);
   const boards = (raw.boards ?? []).map((b) => ({
     code: normCode(b.c),
     name: String(b.n ?? ''),
-    stocks: (b.s ?? []).map((c) => ({ code: normCode(c), name: String(names[c] ?? '') })),
+    stocks: (b.s ?? [])
+      .map((c) => normCode(c))
+      .filter(isAShare)
+      .map((code) => ({ code, name: String(names[code] ?? '') })),
   }));
   if (!boards.length) throw new Error(`板块名单为空（${file}）`);
   if (boards.some((b) => !/^\d{6}\.TI$/.test(b.code))) {

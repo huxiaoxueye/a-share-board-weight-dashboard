@@ -333,8 +333,8 @@ function nextTickAt(parts, cal) {
    Key 由使用者在页面里填写，只保存在本机浏览器 localStorage，不会上传。 */
 const HS_BASE = 'https://fuyao.aicubes.cn';
 const HS_KEY_STORAGE = 'hithink_finance_api_key';
-const HS_INDEX_BATCH = 100;   // 指数（板块）快照单次批量代码数
-const HS_STOCK_BATCH = 100;   // 个股快照单次批量代码数
+const HS_INDEX_BATCH = 400;   // 指数（板块）快照单次批量代码数（实测 390 个一次取完可用）
+const HS_STOCK_BATCH = 300;   // 个股快照单次批量代码数（实测 600 个一次也可用，留出余量）
 const num = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
 
 function getKey() { try { return localStorage.getItem(HS_KEY_STORAGE) || ''; } catch { return ''; } }
