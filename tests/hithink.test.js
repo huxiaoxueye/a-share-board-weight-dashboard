@@ -68,7 +68,7 @@ test('缺失字段按 0 处理，不抛错', () => {
   assert.equal(s.name, '');
 });
 
-test('剔除规则：ST 与停牌（无有效报价）', () => {
+test('剔除规则：ST 与无报价（停牌/未上市/竞价暂无委托）', () => {
   const normal = mapStock({ thscode: '600519.SH', name: '贵州茅台', last_price: 1500, volume: 100 });
   const st = mapStock({ thscode: '600000.SH', name: '*ST测试', last_price: 5, volume: 100 });
   const stLower = mapStock({ thscode: '600001.SH', name: 'st测试', last_price: 5, volume: 100 });
@@ -77,7 +77,7 @@ test('剔除规则：ST 与停牌（无有效报价）', () => {
   assert.equal(exclusionReason(normal), null);
   assert.equal(exclusionReason(st), 'ST');
   assert.equal(exclusionReason(stLower), 'ST');
-  assert.equal(exclusionReason(suspended), '停牌');
+  assert.equal(exclusionReason(suspended), '无报价');
 });
 
 test('关闭剔除开关后不再剔除', () => {
@@ -204,7 +204,7 @@ test('collect：板块按涨幅取前 N，每板块剔除 ST/停牌后取前 10 
     assert.equal(a.upDown, '2/1');
     assert.deepEqual(a.dropped.map((d) => [d.code, d.reason]), [
       ['600002.SH', 'ST'],
-      ['600009.SH', '停牌'],
+      ['600009.SH', '无报价'],
     ]);
     assert.equal(a.leader.code, '600001.SH');
     assert.equal(a.leader.name, '甲股份');

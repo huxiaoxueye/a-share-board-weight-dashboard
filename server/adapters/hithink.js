@@ -257,10 +257,14 @@ export function mapStock(raw, rank = 0) {
   };
 }
 
-/** 返回剔除原因；不剔除返回 null */
+/**
+ * 返回剔除原因；不剔除返回 null。
+ * 同花顺快照对停牌、未上市、以及集合竞价尚无委托的股票都返回 last_price: null，
+ * 无法进一步区分，统一记为「无报价」。
+ */
 export function exclusionReason(stock, filter = CONFIG.filter) {
   if (filter.excludeST && /ST/i.test(stock.name)) return 'ST';
-  if (filter.excludeSuspended && !(stock.price > 0)) return '停牌';
+  if (filter.excludeSuspended && !(stock.price > 0)) return '无报价';
   return null;
 }
 
