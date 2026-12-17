@@ -10,7 +10,7 @@ export const CONFIG = {
   webDist: path.join(__dirname, '..', 'web', 'dist'),
 
   // provider：hithink（同花顺金融数据，默认）或 tencent（腾讯财经，保留为备选）
-  source: { provider: 'hithink', name: 'hithink', label: '同花顺 · 概念板块' },
+  source: { provider: 'hithink', name: 'hithink', label: '同花顺 · 板块指数' },
 
   // 同花顺金融数据服务（https://github.com/Hithink-Tech-Org/Financial-API）
   // 需要 API Key：环境变量 HITHINK_FINANCE_API_KEY，或用户级凭据文件
@@ -25,7 +25,7 @@ export const CONFIG = {
   },
 
   board: {
-    type: 'gn',              // 同花顺概念板块（腾讯版：gn=概念 hy=行业一级 hy2=行业二级）
+    type: 'gn',              // 腾讯版板块口径（gn=概念）；同花顺版按 views 输出多个视图
     topN: 10,                // 取涨幅前 N 个板块
     fetchStocks: 20,         // 腾讯版：每个板块抓取只数，剔除 ST/停牌后取前 topStocks
     topStocks: 10,
@@ -34,15 +34,22 @@ export const CONFIG = {
     blacklist: [],           // 板块名称黑名单，如 ['昨日首板']
   },
 
+  // 同花顺版输出三个并列视图，各自独立计分
+  views: [
+    { key: 'concept', label: '概念板块' },      // cn_concept 全部概念指数
+    { key: 'industry', label: '行业板块' },     // industry 中的 881xxx（90 个主要行业）
+    { key: 'subindustry', label: '细分行业' },  // industry 中的 884xxx（230 个细分行业）
+  ],
+
   filter: {
     excludeST: true,         // 剔除 ST / *ST
-    excludeSuspended: true,  // 剔除停牌（同花顺：无有效报价；腾讯：state 非空或成交量为 0）
+    excludeSuspended: true,  // 剔除无有效报价（同花顺：停牌/未上市/竞价暂无委托；腾讯：state 非空或成交量为 0）
   },
 
   schedule: {
     auction: { start: '09:15', end: '09:25', intervalMs: 60_000 },
-    am: { start: '09:30', end: '11:30', intervalMs: 300_000 },
-    pm: { start: '13:00', end: '15:00', intervalMs: 300_000 },
+    am: { start: '09:30', end: '11:30', intervalMs: 60_000 },
+    pm: { start: '13:00', end: '15:00', intervalMs: 60_000 },
   },
 
   http: {

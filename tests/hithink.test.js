@@ -136,11 +136,23 @@ test('collect：板块按涨幅取前 N，每板块剔除 ST/停牌后取前 10 
     JSON.stringify({
       source: 'hithink',
       generatedAt: '2026-12-16T00:00:00.000Z',
-      boards: [
-        { c: '886001.TI', n: '概念A', s: ['600001.SH', '000001.SZ', '600002.SH', '600009.SH'] },
-        { c: '886002.TI', n: '概念B', s: ['600001.SH', '600003.SH'] },
-        { c: '886003.TI', n: '概念C', s: ['600004.SH'] },
-      ],
+      sets: {
+        concept: {
+          label: '概念板块',
+          boards: [
+            { c: '886001.TI', n: '概念A', s: ['600001.SH', '000001.SZ', '600002.SH', '600009.SH'] },
+            { c: '886002.TI', n: '概念B', s: ['600001.SH', '600003.SH'] },
+            { c: '886003.TI', n: '概念C', s: ['600004.SH'] },
+          ],
+        },
+        industry: {
+          label: '行业板块',
+          boards: [
+            { c: '881001.TI', n: '行业A', s: ['600001.SH', '600003.SH'] },
+            { c: '881002.TI', n: '行业B', s: ['600004.SH'] },
+          ],
+        },
+      },
       stockNames: {
         '600001.SH': '甲股份',
         '000001.SZ': '乙银行',
@@ -164,7 +176,7 @@ test('collect：板块按涨幅取前 N，每板块剔除 ST/停牌后取前 10 
     const items = [];
     for (const code of codes) {
       if (u.pathname.includes('/a-share-index/')) {
-        const zdf = { '886001.TI': 5, '886002.TI': 2, '886003.TI': 1 }[code] ?? 0;
+        const zdf = { '886001.TI': 5, '886002.TI': 2, '886003.TI': 1, '881001.TI': 4, '881002.TI': 0.5 }[code] ?? 0;
         items.push({ thscode: code, last_price: 1000 + zdf, price_change: zdf, price_change_ratio_pct: zdf });
       } else {
         const table = {
@@ -182,7 +194,21 @@ test('collect：板块按涨幅取前 N，每板块剔除 ST/停牌后取前 10 
   };
 
   try {
-    const { total, boards } = await collect(CONFIG);
+    const { sets } = await collect(CONFIG);
+    const concept = sets.concept;
+    const industry = sets.industry;
+    assert.equal(concept.total, 3);
+    assert.equal(industry.total, 2);
+    assert.deepEqual(
+      industry.boards.map((b) => [b.rank, b.code, b.name, b.zdf]),
+      [
+        [1, '881001.TI', '行业A', 4],
+        [2, '881002.TI', '行业B', 0.5],
+      ],
+    );
+    assert.deepEqual(industry.boards[0].stocks.map((s) => s.code), ['600001.SH', '600003.SH']);
+    assert.deepEqual(industry.boards[1].stocks.map((s) => s.code), ['600004.SH']);
+    const { total, boards } = concept;
     assert.equal(total, 3);
     assert.deepEqual(
       boards.map((b) => [b.rank, b.code, b.name, b.zdf]),

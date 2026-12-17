@@ -146,6 +146,11 @@ tbody tr:nth-child(even){background:rgba(255,255,255,.015)}
 @media (min-width:1280px){
   .top10{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
+.modes{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0 0}
+.modes .seg{display:flex;border:1px solid var(--line2);background:var(--card);border-radius:10px;padding:2px}
+.modes button{height:30px;padding:0 14px;border:0;background:none;color:var(--muted);font-size:13px;border-radius:8px;cursor:pointer}
+.modes button.on{background:rgba(76,141,255,.22);color:#BFD6FF;font-weight:600}
+.modes .tip{font-size:12px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -154,14 +159,14 @@ tbody tr:nth-child(even){background:rgba(255,255,255,.015)}
   <div class="topbar-in">
     <div class="brand">
       <h1>A股板块权重看板</h1>
-      <span class="sub">概念板块 · 涨幅前10板块 × 各前10个股</span>
+      <span class="sub">概念 / 行业板块 · 涨幅前10板块 × 各前10个股</span>
     </div>
     <div class="chips">
       <span class="chip" id="chipSession"><b>连接中</b></span>
       <span class="chip">交易日 <b class="num" id="chipDate">--</b></span>
       <span class="chip">数据时间 <b class="num" id="chipTime">--:--:--</b></span>
       <span class="chip">下次更新 <b class="num" id="chipNext">--:--</b></span>
-      <span class="chip">源 <b>同花顺 · 概念板块</b></span>
+      <span class="chip">源 <b>同花顺 · 板块指数</b></span>
       <button class="btn" id="btnKey">API Key</button>
       <button class="btn" id="btnRefresh">刷新</button>
     </div>
@@ -180,6 +185,8 @@ tbody tr:nth-child(even){background:rgba(255,255,255,.015)}
 </div>
 
 <main>
+  <div class="modes" id="modes"></div>
+
   <section class="sec scroll-mt" id="sec-top">
     <div class="sec-h">
       <h2>权重得分 TOP 10</h2><span>次数得分 + 所在板块得分</span>
@@ -190,7 +197,7 @@ tbody tr:nth-child(even){background:rgba(255,255,255,.015)}
 
   <section class="sec two">
     <div class="panel scroll-mt" id="sec-boards">
-      <h3>涨幅前 10 概念板块</h3>
+      <h3 id="boardsTitle">涨幅前 10 概念板块</h3>
       <div class="hint">按板块涨幅降序，名次决定板块得分</div>
       <div id="boards"></div>
     </div>
@@ -228,10 +235,19 @@ tbody tr:nth-child(even){background:rgba(255,255,255,.015)}
 const BOARD_DATA = /*__BOARD_DATA__*/null;
 const CALENDAR = /*__CALENDAR__*/null;
 
-// 内置数据为「股票字典 + 索引」压缩格式，启动时展开为每个板块的成分股代码数组
-for (const b of BOARD_DATA.boards) b.s = b.i.map((k) => BOARD_DATA.stocks[k]);
+// 内置数据为「共享股票字典 + 各视图板块索引」压缩格式，启动时展开为每个板块的成分股代码数组
 // 股票代码 → 中文名（同花顺行情快照不含名称，由内置名单补齐）
 const STOCK_NAMES = new Map(BOARD_DATA.stocks.map((c, i) => [c, BOARD_DATA.names?.[i] ?? '']));
+const VIEW_KEYS = Object.keys(BOARD_DATA.sets || {});
+const VIEWS = {};
+for (const key of VIEW_KEYS) {
+  const s = BOARD_DATA.sets[key];
+  const boards = s.boards.map((b) => ({ c: b.c, n: b.n, s: b.i.map((k) => BOARD_DATA.stocks[k]) }));
+  VIEWS[key] = {
+    key, label: s.label || key, boardCount: s.boardCount ?? boards.length,
+    boards, byCode: new Map(boards.map((b) => [b.c, b])),
+  };
+}
 
 const SCORES = [2.0, 1.9, 1.8, 1.7, 1.6, 1.5, 1.4, 1.3, 1.2, 1.1];
 const TOP_BOARDS = 10;
@@ -321,9 +337,9 @@ function nextTickAt(parts, cal) {
   if (t < AUCTION_START) return epochFromBj(date, AUCTION_START);
   if (t < AUCTION_END) return epochFromBj(date, Math.min(Math.floor(t / 60) * 60 + 60, AUCTION_END));
   if (t < AM_START) return epochFromBj(date, AM_START);
-  if (t < AM_END) return epochFromBj(date, Math.min(Math.floor(t / 300) * 300 + 300, AM_END));
+  if (t < AM_END) return epochFromBj(date, Math.min(Math.floor(t / 60) * 60 + 60, AM_END));
   if (t < PM_START) return epochFromBj(date, PM_START);
-  if (t < PM_END) return epochFromBj(date, Math.min(Math.floor(t / 300) * 300 + 300, PM_END));
+  if (t < PM_END) return epochFromBj(date, Math.min(Math.floor(t / 60) * 60 + 60, PM_END));
   return nextDay();
 }
 
@@ -421,64 +437,90 @@ function buildRanking(boards) {
   return list;
 }
 
-const state = { boards: [], ranking: [], updatedAt: '', stale: false, staleReason: '', error: '', errorCode: '', note: '', loading: true, cur: 0, keybarOpen: false };
+const state = { view: 'concept', data: {}, cur: {}, updatedAt: '', stale: false, staleReason: '', error: '', errorCode: '', loading: true, keybarOpen: false };
+
+function curView() { return VIEWS[state.view] || VIEWS[VIEW_KEYS[0]]; }
+function curData() { return state.data[state.view] || { boards: [], ranking: [], note: '' }; }
+function curIndex() {
+  const d = curData();
+  const i = state.cur[state.view] ?? 0;
+  return i < d.boards.length ? i : 0;
+}
 
 async function refresh() {
   try {
-    const boardsAll = BOARD_DATA.boards;
-    const boardSnap = await hsSnapshot('/api/a-share-index/prices/snapshot', boardsAll.map((b) => b.c), HS_INDEX_BATCH);
-    const boards = [];
-    for (const b of boardsAll) {
-      const it = boardSnap.items.get(String(b.c).toUpperCase());
-      if (it) boards.push(parseBoard(it, b.n));
-    }
-    if (!boards.length) throw new Error('未取到板块行情');
-    const missing = boardsAll.length - boards.length;
-    if (boards.length < boardsAll.length * 0.9) {
-      throw new Error(`板块行情缺失过多（${missing}/${boardsAll.length}）`);
-    }
-    state.note = missing > 0 ? `有 ${missing} 个板块未取到行情，未参与排名` : '';
-    boards.sort((a, b) => b.zdf - a.zdf);
-    const top = boards.slice(0, TOP_BOARDS);
-    top.forEach((b, i) => { b.rank = i + 1; });
+    const keys = VIEW_KEYS;
+    // 1) 所有视图的板块指数快照（合并批量）
+    const boardCodes = [...new Set(keys.flatMap((k) => VIEWS[k].boards.map((b) => b.c)))];
+    const boardSnap = await hsSnapshot('/api/a-share-index/prices/snapshot', boardCodes, HS_INDEX_BATCH);
+    if (!boardSnap.items.size) throw new Error('未取到板块行情');
 
-    const srcOf = (code) => BOARD_DATA.boards.find((x) => x.c === code).s;
-    const codes = [...new Set(top.flatMap((b) => srcOf(b.code)))];
+    // 2) 每个视图内排序取前 10
+    const picked = {};
+    for (const k of keys) {
+      const V = VIEWS[k];
+      const boards = [];
+      for (const b of V.boards) {
+        const it = boardSnap.items.get(String(b.c).toUpperCase());
+        if (it) boards.push(parseBoard(it, b.n));
+      }
+      if (!boards.length) throw new Error(`未取到${V.label}行情`);
+      const missing = V.boards.length - boards.length;
+      if (boards.length < V.boards.length * 0.9) throw new Error(`${V.label}行情缺失过多（${missing}/${V.boards.length}）`);
+      boards.sort((a, b) => b.zdf - a.zdf);
+      const top = boards.slice(0, TOP_BOARDS);
+      top.forEach((b, i) => { b.rank = i + 1; });
+      picked[k] = { top, note: missing > 0 ? `${V.label}有 ${missing} 个板块未取到行情，未参与排名` : '' };
+    }
+
+    // 3) 所有视图前 10 板块的成分股并集，一次批量取快照
+    const codes = [...new Set(keys.flatMap((k) => picked[k].top.flatMap((b) => VIEWS[k].byCode.get(b.code).s)))];
     const stockSnap = await hsSnapshot('/api/a-share/prices/snapshot', codes, HS_STOCK_BATCH);
 
-    for (const b of top) {
-      const src = srcOf(b.code);
-      const list = [];
-      let up = 0, down = 0, flat = 0;
-      for (const c of src) {
-        const it = stockSnap.items.get(c);
-        if (!it) continue;
-        const s = parseStock(c, it, STOCK_NAMES.get(c) || '');
-        if (s.zdf > 0) up++; else if (s.zdf < 0) down++; else flat++;
-        if (/ST/i.test(s.name)) continue;      // 剔除 ST
-        if (!(s.price > 0)) continue;           // 剔除停牌（无有效报价）
-        list.push(s);
+    // 4) 每个视图独立计分
+    const data = {};
+    for (const k of keys) {
+      const V = VIEWS[k];
+      const top = picked[k].top;
+      for (const b of top) {
+        const src = V.byCode.get(b.code).s;
+        const list = [];
+        let up = 0, down = 0, flat = 0;
+        for (const c of src) {
+          const it = stockSnap.items.get(c);
+          if (!it) continue;
+          const s = parseStock(c, it, STOCK_NAMES.get(c) || '');
+          if (s.zdf > 0) up++; else if (s.zdf < 0) down++; else flat++;
+          if (/ST/i.test(s.name)) continue;      // 剔除 ST
+          if (!(s.price > 0)) continue;           // 剔除无有效报价（停牌/未上市/竞价暂无委托）
+          list.push(s);
+        }
+        list.sort((x, y) => y.zdf - x.zdf);
+        b.list = list.slice(0, TOP_STOCKS).map((s, i) => ({ ...s, rank: i + 1 }));
+        b.stockCount = src.length;
+        b.up = up; b.down = down; b.flat = flat;
+        b.leader = b.list[0] ?? null;
       }
-      list.sort((x, y) => y.zdf - x.zdf);
-      b.list = list.slice(0, TOP_STOCKS).map((s, i) => ({ ...s, rank: i + 1 }));
-      b.stockCount = src.length;
-      b.up = up; b.down = down; b.flat = flat;
-      b.leader = b.list[0] ?? null;
+      data[k] = { boards: top, ranking: buildRanking(top), note: picked[k].note };
+      if (!(state.cur[k] < top.length)) {
+        const idx = top.findIndex((b) => b.list.length >= TOP_STOCKS);
+        state.cur[k] = idx >= 0 ? idx : 0;
+      }
     }
+    state.data = data;
+    if (!VIEWS[state.view]) state.view = VIEWS.concept ? 'concept' : keys[0];
 
-    state.boards = top;
-    state.ranking = buildRanking(top);
     const ts = Math.max(boardSnap.timestamp || 0, stockSnap.timestamp || 0);
     state.updatedAt = ts > 0 ? bjClock(ts) : bjParts().clock;
     state.stale = false; state.staleReason = ''; state.error = ''; state.errorCode = '';
-    const idx = top.findIndex((b) => b.list.length >= TOP_STOCKS);
-    state.cur = idx >= 0 ? idx : 0;
   } catch (err) {
     state.errorCode = err?.code === 'NO_KEY' ? 'NO_KEY' : '';
     state.error = state.errorCode === 'NO_KEY'
       ? '未设置同花顺 API Key'
       : '数据获取失败：' + (err?.message ?? err);
-    if (state.boards.length) { state.stale = true; state.staleReason = '最近一次刷新失败，展示的是 ' + state.updatedAt + ' 的数据'; }
+    if (Object.values(state.data).some((d) => d.boards.length)) {
+      state.stale = true; state.staleReason = '最近一次刷新失败，展示的是 ' + state.updatedAt + ' 的数据';
+    }
   } finally {
     state.loading = false;
     render();
@@ -493,12 +535,23 @@ const dirCls = (v) => (Number(v) >= 0 ? 'up' : 'down');
 const arrow = (v) => (Number(v) >= 0 ? '▲' : '▼');
 const upper = (c) => String(c ?? '').toUpperCase();
 
+function renderModes() {
+  const el = document.getElementById('modes');
+  if (!el) return;
+  if (!VIEW_KEYS.length) { el.innerHTML = ''; return; }
+  const v = curView();
+  el.innerHTML = `<div class="seg">${VIEW_KEYS.map((k) =>
+    `<button data-v="${k}" class="${k === state.view ? 'on' : ''}">${esc(VIEWS[k].label)}</button>`).join('')}</div>
+    <span class="tip">同花顺${esc(v?.label ?? '')}（共 ${v?.boardCount ?? '--'} 个）· 各视图独立计分</span>`;
+}
+
 function renderTop10() {
-  if (!state.ranking.length) {
+  const d = curData();
+  if (!d.ranking.length) {
     document.getElementById('top10').innerHTML = '<div style="padding:40px 12px;text-align:center;color:var(--muted)">当前成分股暂无有效报价（盘前行情尚未更新或全部停牌），稍后刷新再看。</div>';
     return;
   }
-  document.getElementById('top10').innerHTML = state.ranking.slice(0, 10).map((s) => `
+  document.getElementById('top10').innerHTML = d.ranking.slice(0, 10).map((s) => `
     <article class="tcard ${s.rank <= 3 ? 'top3' : ''} ${s.rank === 1 ? 'top1' : ''}">
       <div class="tc-top">
         <span class="badge num">${s.rank}</span>
@@ -521,8 +574,11 @@ function renderTop10() {
 }
 
 function renderBoards() {
-  const max = Math.max(0.01, ...state.boards.map((b) => b.zdf));
-  document.getElementById('boards').innerHTML = state.boards.map((b) => `
+  const d = curData();
+  const title = document.getElementById('boardsTitle');
+  if (title) title.textContent = `涨幅前 10 ${curView()?.label ?? '板块'}`;
+  const max = Math.max(0.01, ...d.boards.map((b) => b.zdf));
+  document.getElementById('boards').innerHTML = d.boards.map((b) => `
     <div class="brow">
       <span class="rk num">${b.rank}</span>
       <span class="nm">${esc(b.name)}</span>
@@ -534,12 +590,14 @@ function renderBoards() {
 }
 
 function renderTabs() {
-  document.getElementById('tabs').innerHTML = state.boards.map((b, i) => `
-    <div class="tab ${i === state.cur ? 'on' : ''}" data-i="${i}">${b.rank}. ${esc(b.name)}
+  const d = curData();
+  const cur = curIndex();
+  document.getElementById('tabs').innerHTML = d.boards.map((b, i) => `
+    <div class="tab ${i === cur ? 'on' : ''}" data-i="${i}">${b.rank}. ${esc(b.name)}
       <b class="num">${fmt(b.zdf)}%</b></div>`).join('');
 }
 function renderDetail() {
-  const b = state.boards[state.cur];
+  const b = curData().boards[curIndex()];
   const rows = b ? b.list.map((s) => `
     <tr><td class="num">${s.rank}</td>
       <td class="num hide-sm" style="color:var(--muted)">${upper(s.code)}</td>
@@ -555,15 +613,16 @@ function renderDetail() {
 
 let onlyMulti = false;
 function renderRank() {
+  const d = curData();
   const kw = document.getElementById('kw').value.trim().toLowerCase();
-  const rows = state.ranking.filter((s) => {
+  const rows = d.ranking.filter((s) => {
     if (onlyMulti && s.countScore < 2) return false;
     if (!kw) return true;
     return s.code.toLowerCase().includes(kw) || s.name.toLowerCase().includes(kw);
   });
-  document.getElementById('total').textContent = `共 ${state.ranking.length} 只个股`;
+  document.getElementById('total').textContent = `${curView()?.label ?? ''} · 共 ${d.ranking.length} 只个股`;
   document.getElementById('multiCount').textContent =
-    `多板块共振 ${state.ranking.filter((s) => s.countScore > 1).length} 只`;
+    `多板块共振 ${d.ranking.filter((s) => s.countScore > 1).length} 只`;
   document.getElementById('rank').innerHTML = `
     <thead><tr><th>名次</th><th class="hide-sm">代码</th><th>名称</th><th>现价</th><th>涨跌幅</th>
       <th class="hide-sm">次数得分</th><th class="hide-sm">板块得分</th><th>权重得分</th>
@@ -608,30 +667,33 @@ function renderHeader() {
       请确认：① 同花顺 API Key 有效（点右上角「API Key」修改）；② 本机已联网；③ 点右上角「刷新」重试。</div>`);
   }
   if (state.stale) banners.push(`<div class="banner warn">数据滞后：${esc(state.staleReason)}</div>`);
-  if (state.note) banners.push(`<div class="banner warn">${esc(state.note)}</div>`);
+  const note = curData().note;
+  if (note) banners.push(`<div class="banner warn">${esc(note)}</div>`);
   if (!cal.covered) banners.push('<div class="banner warn">交易日历未覆盖今年，暂按工作日处理</div>');
   document.getElementById('banners').innerHTML = banners.join('');
 }
 
 function renderFoot() {
+  const v = curView() || { label: '板块', boardCount: '--' };
   document.getElementById('foot').innerHTML = `
-    口径：同花顺概念板块（共 ${BOARD_DATA.boardCount} 个）涨幅前 10，每个板块取涨幅前 10 只个股，剔除 ST 与停牌；
-    同一股票出现在多个板块时板块分累加。<br>
+    口径：同花顺${esc(v.label)}（当前 ${v.boardCount} 个）涨幅前 10，每个板块取涨幅前 10 只个股，剔除 ST 与无有效报价；
+    同一股票出现在多个板块时板块分累加。概念板块、行业板块、细分行业三个视图各自独立计分。<br>
     并列排序：权重得分 → 出现板块数 → 最靠前板块名次 → 个股涨幅。<br>
-    更新节奏：交易日集合竞价 09:15–09:25 每分钟，交易时段每 5 分钟；其余时段展示最近一次数据。<br>
+    更新节奏：交易日集合竞价 09:15–09:25 每分钟，连续交易时段（09:30–11:30、13:00–15:00）每分钟；其余时段展示最近一次数据。<br>
     数据来源：同花顺金融数据；板块成分股名单生成于 ${esc((BOARD_DATA.generatedAt || '').slice(0, 10))}，如板块调整需重新生成。<br>
     数据仅供参考，不构成投资建议。`;
 }
 
 function render() {
   renderHeader();
+  renderModes();
   const keybar = document.getElementById('keybar');
   if (keybar) keybar.style.display = !getKey() || state.keybarOpen ? 'block' : 'none';
   if (state.loading) {
     document.getElementById('top10').innerHTML = '<div style="padding:40px;text-align:center;color:var(--muted)">正在加载数据…</div>';
     return;
   }
-  if (!state.boards.length) {
+  if (!curData().boards.length) {
     document.getElementById('top10').innerHTML =
       '<div style="padding:40px 12px;text-align:center;color:var(--muted)">暂时取不到行情数据。<br>请用系统浏览器打开本文件、确认已联网，然后点右上角「刷新」。</div>';
     document.getElementById('boards').innerHTML = '';
@@ -645,10 +707,21 @@ function render() {
 }
 
 /* ---------- 交互与调度 ---------- */
+document.getElementById('modes').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-v]');
+  if (!btn) return;
+  if (state.view === btn.dataset.v) return;
+  state.view = btn.dataset.v;
+  renderModes();
+  if (state.data[state.view]) {
+    renderTop10(); renderBoards(); renderTabs(); renderDetail(); renderRank(); renderFoot();
+  }
+  renderHeader();
+});
 document.getElementById('tabs').addEventListener('click', (e) => {
   const t = e.target.closest('.tab');
   if (!t) return;
-  state.cur = Number(t.dataset.i);
+  state.cur[state.view] = Number(t.dataset.i);
   renderTabs(); renderDetail();
 });
 document.getElementById('kw').addEventListener('input', renderRank);

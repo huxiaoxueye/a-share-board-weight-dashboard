@@ -184,7 +184,11 @@ export async function fetchIndexStamp() {
 
 let listCache = null;
 
-/** 读取板块与成分股名单（standalone/gen-data.mjs 生成，或 BOARD_LIST_FILE 指定） */
+/**
+ * 读取板块与成分股名单（standalone/gen-data.mjs 生成，或 BOARD_LIST_FILE 指定）。
+ * 名单为多视图结构：sets = { concept: { boards }, industry: {...}, subindustry: {...} }，
+ * stockNames 为所有视图共享的代码→名称表。
+ */
 export function loadBoardList({ refresh = false } = {}) {
   if (listCache && !refresh) return listCache;
   const file = CONFIG.hithink.listFile;
@@ -197,22 +201,32 @@ export function loadBoardList({ refresh = false } = {}) {
   const names = raw.stockNames ?? {};
   // 只保留沪深京 A 股代码：同花顺部分概念成分混有新三板（.NQ 等），A 股快照接口遇到会整批报 1002
   const isAShare = (code) => /^\d{6}\.(SH|SZ|BJ)$/.test(code);
-  const boards = (raw.boards ?? []).map((b) => ({
-    code: normCode(b.c),
-    name: String(b.n ?? ''),
-    stocks: (b.s ?? [])
-      .map((c) => normCode(c))
-      .filter(isAShare)
-      .map((code) => ({ code, name: String(names[code] ?? '') })),
-  }));
-  if (!boards.length) throw new Error(`板块名单为空（${file}）`);
-  if (boards.some((b) => !/^\d{6}\.TI$/.test(b.code))) {
+  const rawSets = raw.sets && typeof raw.sets === 'object' ? raw.sets : {};
+  const sets = {};
+  for (const view of CONFIG.views) {
+    const src = rawSets[view.key];
+    if (!src || !Array.isArray(src.boards) || !src.boards.length) continue;
+    const boards = src.boards.map((b) => ({
+      code: normCode(b.c),
+      name: String(b.n ?? ''),
+      stocks: (b.s ?? [])
+        .map((c) => normCode(c))
+        .filter(isAShare)
+        .map((code) => ({ code, name: String(names[code] ?? '') })),
+    }));
+    if (boards.some((b) => !/^\d{6}\.TI$/.test(b.code))) {
+      throw new Error(
+        `板块名单不是同花顺指数格式（${file} / ${view.key}）。请设置 HITHINK_FINANCE_API_KEY 后运行 node standalone/gen-data.mjs 重新生成`,
+      );
+    }
+    sets[view.key] = { key: view.key, label: view.label, boards, byCode: new Map(boards.map((b) => [b.code, b])) };
+  }
+  if (!Object.keys(sets).length) {
     throw new Error(
-      `板块名单不是同花顺概念板块格式（${file}）。请设置 HITHINK_FINANCE_API_KEY 后运行 node standalone/gen-data.mjs 重新生成`,
+      `板块名单为空或为旧版单视图格式（${file}）。请设置 HITHINK_FINANCE_API_KEY 后运行 node standalone/gen-data.mjs 重新生成`,
     );
   }
-  const byCode = new Map(boards.map((b) => [b.code, b]));
-  listCache = { generatedAt: raw.generatedAt ?? '', boards, byCode };
+  listCache = { generatedAt: raw.generatedAt ?? '', sets };
   return listCache;
 }
 
@@ -271,67 +285,85 @@ export function exclusionReason(stock, filter = CONFIG.filter) {
 /* ---------- 一轮采集 ---------- */
 
 /**
- * 取板块涨幅前 N、每板块成分股涨幅前 10，返回统一 Board 列表。
- * 调用次数：板块快照若干批 + 个股快照若干批（默认每批 100 个代码）。
+ * 对所有视图（概念 / 行业 / 细分行业）分别取板块涨幅前 N、每板块成分股涨幅前 10。
+ * 请求节省：所有视图的板块指数合并成若干批；所有视图前 N 板块的成分股并集再合并成若干批。
+ * 返回 { sets: { [key]: { label, total, boards } } }。
  */
 export async function collect(config = CONFIG) {
   const list = loadBoardList();
+  const viewDefs = config.views?.length ? config.views : CONFIG.views;
+  const keys = viewDefs.map((v) => v.key).filter((k) => list.sets[k]);
+  if (!keys.length) throw new Error('板块名单中没有任何可用视图');
   const { topN, topStocks, blacklist } = config.board;
 
-  // 1) 全部概念板块快照
-  const boardSnap = await fetchIndexSnapshot(list.boards.map((b) => b.code));
-  const boards = [];
-  for (const b of list.boards) {
-    const q = boardSnap.get(b.code);
-    if (!q) continue;
-    if (blacklist.includes(b.name)) continue;
-    boards.push(mapBoard({ ...q, name: b.name }, 0));
+  // 1) 所有视图的板块指数快照（合并批量）
+  const allBoardCodes = [...new Set(keys.flatMap((k) => list.sets[k].boards.map((b) => b.code)))];
+  const boardSnap = await fetchIndexSnapshot(allBoardCodes);
+
+  // 2) 每个视图内排序取前 N
+  const picked = {};
+  for (const k of keys) {
+    const set = list.sets[k];
+    const boards = [];
+    for (const b of set.boards) {
+      const q = boardSnap.get(b.code);
+      if (!q) continue;
+      if (blacklist.includes(b.name)) continue;
+      boards.push(mapBoard({ ...q, name: b.name }, 0));
+    }
+    if (!boards.length) throw new Error(`未取到板块行情（${set.label}）`);
+    boards.sort((a, b) => b.zdf - a.zdf);
+    const top = boards.slice(0, topN);
+    top.forEach((b, i) => {
+      b.rank = i + 1;
+    });
+    picked[k] = { label: set.label, total: set.boards.length, top, byCode: set.byCode };
   }
-  if (!boards.length) throw new Error('未取到板块行情');
-  boards.sort((a, b) => b.zdf - a.zdf);
 
-  const top = boards.slice(0, topN);
-  top.forEach((b, i) => {
-    b.rank = i + 1;
-  });
-
-  // 2) 前 N 个板块的全部成分股，一次批量取快照
-  const sources = top.map((b) => list.byCode.get(b.code));
-  const codes = [...new Set(sources.flatMap((src) => src.stocks.map((s) => s.code)))];
+  // 3) 所有视图前 N 板块的成分股并集，一次批量取快照
+  const codes = [
+    ...new Set(
+      keys.flatMap((k) => picked[k].top.flatMap((b) => picked[k].byCode.get(b.code).stocks.map((s) => s.code))),
+    ),
+  ];
   const stockSnap = await fetchStockSnapshot(codes);
 
-  // 3) 每个板块内剔除 ST/停牌，按涨幅降序取前 topStocks
-  for (let i = 0; i < top.length; i++) {
-    const b = top[i];
-    const src = sources[i].stocks;
-    const kept = [];
-    const dropped = [];
-    let up = 0;
-    let down = 0;
-    let flat = 0;
-    for (const s of src) {
-      const q = stockSnap.get(s.code);
-      if (!q) continue;
-      const stock = mapStock({ ...q, name: s.name }, 0);
-      if (stock.zdf > 0) up += 1;
-      else if (stock.zdf < 0) down += 1;
-      else flat += 1;
-      const reason = exclusionReason(stock, config.filter);
-      if (reason) dropped.push({ code: stock.code, name: stock.name, reason });
-      else kept.push(stock);
+  // 4) 每个视图、每个板块内剔除 ST/无报价，按涨幅降序取前 topStocks 并统计涨跌家数
+  const sets = {};
+  for (const k of keys) {
+    const { label, total, top, byCode } = picked[k];
+    for (const b of top) {
+      const src = byCode.get(b.code).stocks;
+      const kept = [];
+      const dropped = [];
+      let up = 0;
+      let down = 0;
+      let flat = 0;
+      for (const s of src) {
+        const q = stockSnap.get(s.code);
+        if (!q) continue;
+        const stock = mapStock({ ...q, name: s.name }, 0);
+        if (stock.zdf > 0) up += 1;
+        else if (stock.zdf < 0) down += 1;
+        else flat += 1;
+        const reason = exclusionReason(stock, config.filter);
+        if (reason) dropped.push({ code: stock.code, name: stock.name, reason });
+        else kept.push(stock);
+      }
+      kept.sort((x, y) => y.zdf - x.zdf);
+      b.stocks = kept.slice(0, topStocks).map((s, idx) => ({ ...s, rank: idx + 1 }));
+      b.stockCount = src.length;
+      b.up = up;
+      b.down = down;
+      b.flat = flat;
+      b.upDown = `${up}/${down}`;
+      b.dropped = dropped;
+      b.leader = b.stocks[0]
+        ? { code: b.stocks[0].code, name: b.stocks[0].name, zdf: b.stocks[0].zdf }
+        : null;
     }
-    kept.sort((x, y) => y.zdf - x.zdf);
-    b.stocks = kept.slice(0, topStocks).map((s, idx) => ({ ...s, rank: idx + 1 }));
-    b.stockCount = src.length;
-    b.up = up;
-    b.down = down;
-    b.flat = flat;
-    b.upDown = `${up}/${down}`;
-    b.dropped = dropped;
-    b.leader = b.stocks[0]
-      ? { code: b.stocks[0].code, name: b.stocks[0].name, zdf: b.stocks[0].zdf }
-      : null;
+    sets[k] = { label, total, boards: top };
   }
 
-  return { total: list.boards.length, boards: top };
+  return { sets };
 }

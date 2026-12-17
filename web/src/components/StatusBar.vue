@@ -4,6 +4,7 @@ import { clock } from '../utils/format.js';
 
 const props = defineProps({
   data: { type: Object, default: null },
+  label: { type: String, default: '板块' },
   countdown: { type: String, default: '--:--' },
   refreshing: { type: Boolean, default: false },
   cooldown: { type: Number, default: 0 },
@@ -22,7 +23,7 @@ const sessionClass = computed(() => {
     <div class="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:px-5">
       <div class="flex items-baseline gap-2">
         <h1 class="text-base font-bold tracking-wide sm:text-lg">A股板块权重看板</h1>
-        <span class="hidden text-xs text-muted md:inline">概念板块 · 涨幅前10板块 × 各前10个股</span>
+        <span class="hidden text-xs text-muted md:inline">{{ label }} · 涨幅前10板块 × 各前10个股</span>
       </div>
 
       <div class="flex w-full items-center gap-2 overflow-x-auto sm:ml-auto sm:w-auto">

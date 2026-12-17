@@ -4,6 +4,7 @@ import { fmt } from '../utils/format.js';
 
 const props = defineProps({
   boards: { type: Array, default: () => [] },
+  label: { type: String, default: '板块' },
 });
 
 const maxZdf = computed(() => Math.max(0.01, ...props.boards.map((b) => b.zdf)));
@@ -11,7 +12,7 @@ const maxZdf = computed(() => Math.max(0.01, ...props.boards.map((b) => b.zdf)))
 
 <template>
   <div class="min-w-0 rounded-lg border border-line bg-card p-3.5">
-    <h3 class="text-sm font-bold">涨幅前 10 概念板块</h3>
+    <h3 class="text-sm font-bold">涨幅前 10 {{ label }}</h3>
     <p class="mb-3 text-xs text-muted">按板块涨幅降序，名次决定板块得分</p>
 
     <div

@@ -8,35 +8,42 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
 
-const raw = JSON.parse(await fs.readFile(path.join(__dirname, 'board-data.json'), 'utf8'));
+const raw = await fs.readFile(path.join(__dirname, 'board-data.json'), 'utf8').then(JSON.parse);
 const calendar = JSON.parse(await fs.readFile(path.join(root, 'server', 'calendar.json'), 'utf8'));
 const template = await fs.readFile(path.join(__dirname, 'template.html'), 'utf8');
 
-// 压缩：股票代码去重成字典，板块内只存索引
+// 压缩：所有视图共享一份股票字典，各板块只存股票在字典中的索引
 const stockIndex = new Map();
 const stocks = [];
-const boards = raw.boards.map((b) => ({
-  c: b.c,
-  n: b.n,
-  i: b.s.map((code) => {
-    let k = stockIndex.get(code);
-    if (k === undefined) {
-      k = stocks.length;
-      stocks.push(code);
-      stockIndex.set(code, k);
-    }
-    return k;
-  }),
-}));
+const names = raw.stockNames ?? {};
+const sets = {};
+let stockRefs = 0;
+
+for (const [key, set] of Object.entries(raw.sets ?? {})) {
+  const boards = set.boards.map((b) => ({
+    c: b.c,
+    n: b.n,
+    i: b.s.map((code) => {
+      let k = stockIndex.get(code);
+      if (k === undefined) {
+        k = stocks.length;
+        stocks.push(code);
+        stockIndex.set(code, k);
+      }
+      return k;
+    }),
+  }));
+  stockRefs += set.stockRefs ?? 0;
+  sets[key] = { label: set.label ?? key, boardCount: boards.length, boards };
+}
 
 const payload = {
   source: raw.source || 'hithink',
   generatedAt: raw.generatedAt,
-  boardCount: boards.length,
   stockCount: stocks.length,
   stocks,
-  names: stocks.map((c) => raw.stockNames?.[c] ?? ''),
-  boards,
+  names: stocks.map((c) => names[c] ?? ''),
+  sets,
 };
 
 const html = template
@@ -51,5 +58,8 @@ const out = path.join(__dirname, 'A股板块权重看板.html');
 await fs.writeFile(out, html, 'utf8');
 const size = (await fs.stat(out)).size;
 
-console.log(`板块 ${boards.length} 个，去重股票 ${stocks.length} 只，成分股引用 ${raw.stockRefs} 条`);
+console.log(
+  `视图：${Object.entries(sets).map(([k, s]) => `${k} ${s.boardCount} 个板块`).join('，')}；` +
+    `去重股票 ${stocks.length} 只，成分股引用 ${stockRefs} 条`,
+);
 console.log(`已生成 ${out}（${(size / 1024).toFixed(0)} KB）`);

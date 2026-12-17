@@ -38,13 +38,14 @@ test('集合竞价每分钟更新', () => {
   assert.equal(currentIntervalMs(parts('2026-12-11', '09:20:00'), OPEN), 60_000);
 });
 
-test('交易时段每五分钟对齐整点', () => {
-  assert.equal(nextTickAt(parts('2026-12-11', '09:30:00'), OPEN), epochFromBj('2026-12-11', hms('09:35:00')));
-  assert.equal(nextTickAt(parts('2026-12-11', '10:02:10'), OPEN), epochFromBj('2026-12-11', hms('10:05:00')));
-  assert.equal(nextTickAt(parts('2026-12-11', '11:26:00'), OPEN), epochFromBj('2026-12-11', hms('11:30:00')));
+test('交易时段每分钟对齐整点', () => {
+  assert.equal(nextTickAt(parts('2026-12-11', '09:30:00'), OPEN), epochFromBj('2026-12-11', hms('09:31:00')));
+  assert.equal(nextTickAt(parts('2026-12-11', '10:02:10'), OPEN), epochFromBj('2026-12-11', hms('10:03:00')));
+  assert.equal(nextTickAt(parts('2026-12-11', '11:29:20'), OPEN), epochFromBj('2026-12-11', hms('11:30:00')));
   assert.equal(nextTickAt(parts('2026-12-11', '11:30:00'), OPEN), epochFromBj('2026-12-11', hms('13:00:00')));
-  assert.equal(nextTickAt(parts('2026-12-11', '14:57:00'), OPEN), epochFromBj('2026-12-11', hms('15:00:00')));
-  assert.equal(currentIntervalMs(parts('2026-12-11', '10:00:00'), OPEN), 300_000);
+  assert.equal(nextTickAt(parts('2026-12-11', '14:59:10'), OPEN), epochFromBj('2026-12-11', hms('15:00:00')));
+  assert.equal(currentIntervalMs(parts('2026-12-11', '10:00:00'), OPEN), 60_000);
+  assert.equal(currentIntervalMs(parts('2026-12-11', '14:00:00'), OPEN), 60_000);
 });
 
 test('午休与收盘后跳到下一个交易时段', () => {

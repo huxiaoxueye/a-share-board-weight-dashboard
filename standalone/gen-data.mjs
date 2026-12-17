@@ -1,4 +1,4 @@
-// 生成独立版内置数据：同花顺概念板块目录 + 各板块成分股（含股票名称）。
+// 生成独立版与后端共用的板块名单：同花顺概念板块 + 行业板块（881xxx）+ 细分行业（884xxx）。
 // 用法：node gen-data.mjs            （输出 board-data.json）
 // 数据源：同花顺金融数据服务 https://github.com/Hithink-Tech-Org/Financial-API
 // 需要 API Key：环境变量 HITHINK_FINANCE_API_KEY，或用户级凭据文件 credentials.env
@@ -97,8 +97,8 @@ async function getData(pathname, params = {}) {
   throw lastErr;
 }
 
-async function fetchCatalog() {
-  const data = await getData('/api/a-share-index/catalog/ths-index-list', { tag: 'cn_concept' });
+async function fetchCatalog(tag) {
+  const data = await getData('/api/a-share-index/catalog/ths-index-list', { tag });
   return (data.item ?? [])
     .map((it) => ({ code: String(it.thscode ?? '').trim().toUpperCase(), name: String(it.name ?? '') }))
     .filter((b) => b.code);
@@ -112,13 +112,8 @@ async function fetchConstituents(boardCode) {
     .filter((s) => /^\d{6}\.(SH|SZ|BJ)$/.test(s.code));
 }
 
-async function main() {
-  const started = Date.now();
-  const boards = await fetchCatalog();
-  console.log(`同花顺概念板块 ${boards.length} 个，开始抓取成分股…`);
-
+async function fetchBoardsForSet(key, defs, stockNames) {
   const result = [];
-  const stockNames = {};
   const failed = [];
   let done = 0;
 
@@ -131,35 +126,61 @@ async function main() {
       failed.push({ code: b.code, name: b.name, error: err?.message });
     }
     done += 1;
-    if (done % 25 === 0 || done === boards.length) console.log(`  进度 ${done}/${boards.length}`);
+    if (done % 50 === 0 || done === defs.length) console.log(`  [${key}] 进度 ${done}/${defs.length}`);
   }
 
   // 少量并发，配合 4001 退避重试，避开接口频率限制
   const concurrency = 3;
-  for (let i = 0; i < boards.length; i += concurrency) {
-    await Promise.all(boards.slice(i, i + concurrency).map(handle));
+  for (let i = 0; i < defs.length; i += concurrency) {
+    await Promise.all(defs.slice(i, i + concurrency).map(handle));
     await sleep(150);
   }
 
   result.sort((a, b) => a.c.localeCompare(b.c));
+  return { result, failed };
+}
+
+async function main() {
+  const started = Date.now();
+  const concept = await fetchCatalog('cn_concept');
+  const industryAll = await fetchCatalog('industry');
+  const industry = industryAll.filter((b) => b.code.startsWith('881'));   // 90 个主要行业
+  const subindustry = industryAll.filter((b) => !b.code.startsWith('881')); // 230 个细分行业（884xxx）
+  console.log(`同花顺目录：概念 ${concept.length} 个，行业 ${industry.length} 个，细分行业 ${subindustry.length} 个`);
+
+  const stockNames = {};
+  const sets = {};
+  for (const [key, label, defs] of [
+    ['concept', '概念板块', concept],
+    ['industry', '行业板块', industry],
+    ['subindustry', '细分行业', subindustry],
+  ]) {
+    console.log(`抓取${label}（${defs.length} 个）成分股…`);
+    const { result, failed } = await fetchBoardsForSet(key, defs, stockNames);
+    const stockRefs = result.reduce((n, b) => n + b.s.length, 0);
+    sets[key] = { label, boardCount: result.length, stockRefs, boards: result };
+    console.log(`  ${label}：板块 ${result.length} 个，成分股引用 ${stockRefs} 条，失败 ${failed.length} 个`);
+    if (failed.length) {
+      console.log('  失败板块：', failed.slice(0, 10));
+      process.exitCode = 2;
+    }
+  }
+
   const payload = {
     source: 'hithink',
     generatedAt: new Date().toISOString(),
-    boardCount: result.length,
-    stockRefs: result.reduce((n, b) => n + b.s.length, 0),
-    boards: result,
     stockNames,
+    sets,
   };
   const file = path.join(__dirname, 'board-data.json');
   await fsp.writeFile(file, JSON.stringify(payload), 'utf8');
   const size = (await fsp.stat(file)).size;
 
   console.log(
-    `完成：板块 ${result.length} 个，成分股引用 ${payload.stockRefs} 条，股票名称 ${Object.keys(stockNames).length} 个，失败 ${failed.length} 个`,
+    `完成：股票名称 ${Object.keys(stockNames).length} 个，` +
+      Object.entries(sets).map(([k, s]) => `${s.label} ${s.boardCount} 个/${s.stockRefs} 条`).join('，'),
   );
   console.log(`文件 ${file}（${(size / 1024).toFixed(0)} KB），耗时 ${((Date.now() - started) / 1000).toFixed(0)}s`);
-  if (failed.length) console.log('失败板块：', failed.slice(0, 10));
-  if (failed.length) process.exitCode = 2;
 }
 
 main().catch((err) => {

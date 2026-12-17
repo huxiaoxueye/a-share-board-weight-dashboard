@@ -35,6 +35,10 @@ export function resolveSession(parts, cal) {
   return { session: 'AFTER_CLOSE', shouldFetch: false };
 }
 
+const stepSec = (intervalMs) => Math.max(1, Math.round(intervalMs / 1000));
+/** 从当前秒数 t 起，按 step 秒对齐到下一个整点，且不超过时段终点 end */
+const nextAligned = (t, step, end) => Math.min(Math.floor(t / step) * step + step, end);
+
 /** 下一次更新的毫秒时间戳 */
 export function nextTickAt(parts, cal) {
   const { date, seconds: t } = parts;
@@ -44,20 +48,17 @@ export function nextTickAt(parts, cal) {
   if (t < AUCTION_START) return epochFromBj(date, AUCTION_START);
 
   if (t < AUCTION_END) {
-    const next = Math.floor(t / 60) * 60 + 60;
-    return epochFromBj(date, Math.min(next, AUCTION_END));
+    return epochFromBj(date, nextAligned(t, stepSec(S.auction.intervalMs), AUCTION_END));
   }
   if (t < AM_START) return epochFromBj(date, AM_START);
 
   if (t < AM_END) {
-    const next = Math.floor(t / 300) * 300 + 300;
-    return epochFromBj(date, Math.min(next, AM_END));
+    return epochFromBj(date, nextAligned(t, stepSec(S.am.intervalMs), AM_END));
   }
   if (t < PM_START) return epochFromBj(date, PM_START);
 
   if (t < PM_END) {
-    const next = Math.floor(t / 300) * 300 + 300;
-    return epochFromBj(date, Math.min(next, PM_END));
+    return epochFromBj(date, nextAligned(t, stepSec(S.pm.intervalMs), PM_END));
   }
   return nextDayOpen();
 }
@@ -66,6 +67,6 @@ export function nextTickAt(parts, cal) {
 export function currentIntervalMs(parts, cal) {
   const { session } = resolveSession(parts, cal);
   if (session === 'AUCTION') return S.auction.intervalMs;
-  if (session === 'TRADING') return S.am.intervalMs;
+  if (session === 'TRADING') return parts.seconds <= AM_END ? S.am.intervalMs : S.pm.intervalMs;
   return null;
 }

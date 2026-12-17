@@ -38,9 +38,10 @@ async function runRound() {
     state.consecutiveFailures = 0;
     state.rounds += 1;
     await saveSnapshot(snapshot);
-    log(
-      `采集成功 第${state.rounds}轮 板块${snapshot.boards.length} 个股${snapshot.ranking.length} 耗时${snapshot.costMs}ms`,
-    );
+    const summary = Object.values(snapshot.views ?? {})
+      .map((v) => `${v.label}：板块${v.boards.length}/个股${v.ranking.length}`)
+      .join('，');
+    log(`采集成功 第${state.rounds}轮 ${summary} 耗时${snapshot.costMs}ms`);
   } catch (err) {
     state.lastError = err.message;
     state.consecutiveFailures += 1;
@@ -123,10 +124,8 @@ function buildResponse() {
     source: snap?.source ?? CONFIG.source,
     version: snap?.version ?? 0,
     updatedAt: snap?.updatedAt ?? null,
-    boardTotal: snap?.boardTotal ?? 0,
-    boards: snap?.boards ?? [],
-    ranking: snap?.ranking ?? [],
-    dropped: snap?.dropped ?? [],
+    primary: snap?.primary ?? 'concept',
+    views: snap?.views ?? {},
   };
 }
 

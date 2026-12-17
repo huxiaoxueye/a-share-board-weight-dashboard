@@ -139,7 +139,8 @@ export async function collect(config = CONFIG) {
     boards[i].stockCount = stockCount;
     boards[i].dropped = dropped;
   });
-  return { total, boards };
+  // 与同花顺适配器统一为多视图结构（腾讯仅概念一个视图）
+  return { sets: { concept: { label: '概念板块', total, boards } } };
 }
 
 /** 上证指数快照的日期与时间，用于交易日兜底校验 */
