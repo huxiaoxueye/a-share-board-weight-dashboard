@@ -494,6 +494,10 @@ const arrow = (v) => (Number(v) >= 0 ? '▲' : '▼');
 const upper = (c) => String(c ?? '').toUpperCase();
 
 function renderTop10() {
+  if (!state.ranking.length) {
+    document.getElementById('top10').innerHTML = '<div style="padding:40px 12px;text-align:center;color:var(--muted)">当前成分股暂无有效报价（盘前行情尚未更新或全部停牌），稍后刷新再看。</div>';
+    return;
+  }
   document.getElementById('top10').innerHTML = state.ranking.slice(0, 10).map((s) => `
     <article class="tcard ${s.rank <= 3 ? 'top3' : ''} ${s.rank === 1 ? 'top1' : ''}">
       <div class="tc-top">
